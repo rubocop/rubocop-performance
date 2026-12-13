@@ -54,9 +54,9 @@ module RuboCop
             end
           end
           chars.map do |char|
-            char = char.dup
-            char.delete!('\\') unless STR_SPECIAL_CHARS.include?(char)
-            char
+            next '\"' if char == '"'
+
+            STR_SPECIAL_CHARS.include?(char) ? char : char.delete('\\')
           end.join
         end
       end
