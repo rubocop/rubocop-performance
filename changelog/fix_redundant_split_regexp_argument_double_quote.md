@@ -1,0 +1,1 @@
+* [#561](https://github.com/rubocop/rubocop-performance/pull/561): Fix an invalid autocorrection for `Performance/RedundantSplitRegexpArgument` when the separator contains a double quote. ([@ChinesePrince07][])

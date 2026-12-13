@@ -23,6 +23,28 @@ RSpec.describe RuboCop::Cop::Performance::RedundantSplitRegexpArgument, :config 
     RUBY
   end
 
+  it 'escapes a double quote in the replacement string' do
+    expect_offense(<<~RUBY)
+      str.split(/"/)
+                ^^^ Use string as argument instead of regexp.
+    RUBY
+
+    expect_correction(<<~'RUBY')
+      str.split("\"")
+    RUBY
+  end
+
+  it 'preserves an already escaped double quote' do
+    expect_offense(<<~'RUBY')
+      str.split(/\"/)
+                ^^^^ Use string as argument instead of regexp.
+    RUBY
+
+    expect_correction(<<~'RUBY')
+      str.split("\"")
+    RUBY
+  end
+
   it 'registers an offense when the method is split and correctly removes escaping characters' do
     expect_offense(<<~RUBY)
       'a,b,c'.split(/\\./)
