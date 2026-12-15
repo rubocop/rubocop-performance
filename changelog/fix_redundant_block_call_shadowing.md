@@ -1,0 +1,1 @@
+* [#534](https://github.com/rubocop/rubocop-performance/issues/534): Fix an incorrect autocorrect for `Performance/RedundantBlockCall` when a nested block shadows the method's block argument. ([@Yahiro025][])

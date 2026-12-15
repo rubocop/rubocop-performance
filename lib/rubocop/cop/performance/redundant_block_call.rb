@@ -81,19 +81,26 @@ module RuboCop
         end
 
         def calls_to_report(argname, body)
-          return [] if blockarg_assigned?(body, argname) || shadowed_block_argument?(body, argname)
+          return [] if blockarg_assigned?(body, argname)
 
-          blockarg_calls(body, argname).map do |call|
+          blockarg_calls(body, argname).reject do |call|
             return [] if args_include_block_pass?(call)
 
-            call
+            shadowed_block_argument?(call, argname)
           end
         end
 
-        def shadowed_block_argument?(body, block_argument_of_method_signature)
-          return false unless body.block_type?
+        def shadowed_block_argument?(node, argname)
+          while (parent = node.parent)
+            break if parent.any_def_type?
 
-          body.arguments.map(&:source).include?(block_argument_of_method_signature.to_s)
+            return true if parent.any_block_type? && parent.body.equal?(node) &&
+                           parent.argument_list.any? { |arg| arg.name == argname }
+
+            node = parent
+          end
+
+          false
         end
 
         def args_include_block_pass?(blockcall)

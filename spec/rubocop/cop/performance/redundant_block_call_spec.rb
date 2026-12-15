@@ -186,6 +186,30 @@ RSpec.describe RuboCop::Cop::Performance::RedundantBlockCall, :config do
     RUBY
   end
 
+  it 'accepts a shadowed call after another statement in the method' do
+    expect_no_offenses(<<~RUBY)
+      def method(&block)
+        callbacks = [-> { :inner }]
+        callbacks.each { |block| block.call }
+      end
+    RUBY
+  end
+
+  it 'corrects the call on the receiver but not the one shadowed in the block body' do
+    expect_offense(<<~RUBY)
+      def method(&block)
+        block.call.each { |block| block.call }
+        ^^^^^^^^^^ Use `yield` instead of `block.call`.
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def method(&block)
+        yield.each { |block| block.call }
+      end
+    RUBY
+  end
+
   it 'registers and corrects an offense when an optional block that is not overridden by block variable' do
     expect_offense(<<~RUBY)
       def method(&block)
