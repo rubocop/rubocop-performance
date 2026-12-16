@@ -38,8 +38,10 @@ module RuboCop
 
         MSG = 'Extract this regexp into a constant, memoize it, or append an `/o` option to its options.'
 
-        def self.autocorrect_incompatible_with
-          [RegexpMatch]
+        if RuboCop::Performance::REQUIRES_REVERSE_INCOMPATIBILITY
+          def self.autocorrect_incompatible_with
+            [RegexpMatch]
+          end
         end
 
         def on_regexp(node)

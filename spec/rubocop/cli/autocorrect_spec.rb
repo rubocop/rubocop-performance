@@ -72,6 +72,16 @@ RSpec.describe 'RuboCop::CLI --autocorrect', :isolated_environment do # rubocop:
     RUBY
   end
 
+  it 'corrects `Performance/Count` with `Layout/SingleLineBlockChain` before a modifier' do
+    create_file('example.rb', <<~RUBY)
+      array.select { |e| e > 2 }.size if condition
+    RUBY
+    expect(cli.run(['-A', '--only', 'Performance/Count,Layout/SingleLineBlockChain'])).to eq(0)
+    expect(File.read('example.rb')).to eq(<<~RUBY)
+      array.count { |e| e > 2 } if condition
+    RUBY
+  end
+
   private
 
   def create_file(file_path, content)
