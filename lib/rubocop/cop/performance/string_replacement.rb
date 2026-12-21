@@ -11,12 +11,14 @@ module RuboCop
       #   'abc'.gsub('a', '')
       #   'abc'.gsub(/a/, 'd')
       #   'abc'.gsub!('a', 'd')
+      #   str.gsub(8203.chr('UTF-8'), '')
       #
       #   # good
       #   'abc'.gsub(/.*/, 'a')
       #   'abc'.gsub(/a+/, 'd')
       #   'abc'.tr('b', 'd')
       #   'a b c'.delete(' ')
+      #   str.delete(8203.chr('UTF-8'))
       class StringReplacement < Base
         include RangeHelp
         extend AutoCorrector
@@ -30,82 +32,52 @@ module RuboCop
 
         def_node_matcher :string_replacement?, <<~PATTERN
           (call _ {:gsub :gsub!}
-                    ${regexp str (send (const nil? :Regexp) {:new :compile} _)}
+                    ${regexp str (send int :chr {str const}?)
+                      (send (const nil? :Regexp) {:new :compile} _)}
                     $str)
         PATTERN
 
         def on_send(node)
           string_replacement?(node) do |first_param, second_param|
-            return if accept_second_param?(second_param)
-            return if accept_first_param?(first_param)
+            return if second_param.value.length > 1
 
-            offense(node, first_param, second_param)
+            pattern = single_character_pattern(first_param)
+            return unless pattern
+
+            offense(node, first_param, pattern, second_param.value.empty?)
           end
         end
         alias on_csend on_send
 
         private
 
-        def offense(node, first_param, second_param)
-          first_source, = first_source(first_param)
-          first_source = interpret_string_escapes(first_source) unless first_param.str_type?
-          second_source, = *second_param
-          message = message(node, first_source, second_source)
+        def offense(node, first_param, pattern, delete)
+          replacement = "#{delete ? DELETE : TR}#{BANG if node.bang_method?}"
+          message = format(MSG, prefer: replacement, current: node.method_name)
 
           add_offense(range(node), message: message) do |corrector|
-            autocorrect(corrector, node)
+            corrector.replace(node.loc.selector, replacement)
+            corrector.replace(first_param, pattern) unless pattern == first_param.source
+            remove_second_param(corrector, node, first_param) if delete
           end
         end
 
-        def autocorrect(corrector, node)
-          _string, _method, first_param, second_param = *node
-          first_source, = first_source(first_param)
-          second_source, = *second_param
-
-          first_source = interpret_string_escapes(first_source) unless first_param.str_type?
-
-          replace_method(corrector, node, first_source, second_source, first_param)
-        end
-
-        def replace_method(corrector, node, first_source, second_source, first_param)
-          replacement_method = replacement_method(node, first_source, second_source)
-
-          corrector.replace(node.loc.selector, replacement_method)
-          corrector.replace(first_param, to_string_literal(first_source)) unless first_param.str_type?
-
-          remove_second_param(corrector, node, first_param) if second_source.empty? && first_source.length == 1
-        end
-
-        def accept_second_param?(second_param)
-          second_source, = *second_param
-          second_source.length > 1
-        end
-
-        def accept_first_param?(first_param)
-          first_source, options = first_source(first_param)
-          return true if first_source.nil?
-
-          unless first_param.str_type?
-            return true if options
-            return true unless first_source.is_a?(String) && first_source =~ DETERMINISTIC_REGEX
-
-            # This must be done after checking DETERMINISTIC_REGEX
-            # Otherwise things like \s will trip us up
-            first_source = interpret_string_escapes(first_source)
+        def single_character_pattern(node)
+          if node.str_type?
+            node.source if node.value.length == 1
+          elsif node.send_type? && node.method?(:chr)
+            node.source
+          else
+            single_character_regex(node)
           end
-
-          first_source.length != 1
         end
 
-        def first_source(first_param)
-          case first_param.type
-          when :regexp
-            source_from_regex_literal(first_param)
-          when :send
-            source_from_regex_constructor(first_param)
-          when :str
-            first_param.children.first
-          end
+        def single_character_regex(node)
+          source, options = node.regexp_type? ? source_from_regex_literal(node) : source_from_regex_constructor(node)
+          return if options || !source.is_a?(String) || !DETERMINISTIC_REGEX.match?(source)
+
+          character = interpret_string_escapes(source)
+          to_string_literal(character) if character.length == 1
         end
 
         def source_from_regex_literal(node)
@@ -128,22 +100,6 @@ module RuboCop
 
         def range(node)
           range_between(node.loc.selector.begin_pos, node.source_range.end_pos)
-        end
-
-        def replacement_method(node, first_source, second_source)
-          replacement = if second_source.empty? && first_source.length == 1
-                          DELETE
-                        else
-                          TR
-                        end
-
-          "#{replacement}#{BANG if node.bang_method?}"
-        end
-
-        def message(node, first_source, second_source)
-          replacement_method = replacement_method(node, first_source, second_source)
-
-          format(MSG, prefer: replacement_method, current: node.method_name)
         end
 
         def method_suffix(node)
