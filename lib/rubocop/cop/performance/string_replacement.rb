@@ -146,14 +146,9 @@ module RuboCop
           format(MSG, prefer: replacement_method, current: node.method_name)
         end
 
-        def method_suffix(node)
-          node.loc.end ? node.loc.end.source : ''
-        end
-
         def remove_second_param(corrector, node, first_param)
-          end_range = range_between(first_param.source_range.end_pos, node.source_range.end_pos)
-
-          corrector.replace(end_range, method_suffix(node))
+          end_pos = node.last_argument.source_range.end_pos
+          corrector.remove(range_between(first_param.source_range.end_pos, end_pos))
         end
       end
     end

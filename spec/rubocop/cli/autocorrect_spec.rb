@@ -72,6 +72,18 @@ RSpec.describe 'RuboCop::CLI --autocorrect', :isolated_environment do # rubocop:
     RUBY
   end
 
+  it 'corrects `Performance/StringReplacement` with `Style/MethodCallWithArgsParentheses`' do
+    create_file('.rubocop.yml', <<~YAML)
+      Style/MethodCallWithArgsParentheses:
+        EnforcedStyle: omit_parentheses
+    YAML
+    create_file('example.rb', "'abc'.gsub!('a', '')\n")
+
+    cops = 'Performance/StringReplacement,Style/MethodCallWithArgsParentheses'
+    expect(cli.run(['-A', '--only', cops])).to eq(0)
+    expect(File.read('example.rb')).to eq("'abc'.delete! 'a'\n")
+  end
+
   private
 
   def create_file(file_path, content)
