@@ -185,4 +185,253 @@ RSpec.describe RuboCop::Cop::Performance::ReverseEach, :config do
       return [1, 2, 3].reverse.each { |e| puts e }
     RUBY
   end
+
+  it 'does not register an offense when using the result with safe navigation method chain' do
+    expect_no_offenses(<<~RUBY)
+      [1, 2, 3].reverse.each { |e| puts e }&.last
+    RUBY
+  end
+
+  it 'does not register an offense when each is called on reverse as implicit method return value' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        [1, 2, 3].reverse.each { |e| puts e }
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when each is called on reverse as last expression of a method' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        do_something
+        [1, 2, 3].reverse.each { |e| puts e }
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when each is called on reverse as implicit singleton method return value' do
+    expect_no_offenses(<<~RUBY)
+      def self.foo
+        [1, 2, 3].reverse.each { |e| puts e }
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when each without block is called on reverse as implicit method return value' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        [1, 2, 3].reverse.each
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when safe navigation `reverse&.each` is an implicit method return value' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        array&.reverse&.each { |e| puts e }
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when `reverse.each` with numbered parameter is an implicit method return value' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        [1, 2, 3].reverse.each { puts _1 }
+      end
+    RUBY
+  end
+
+  context 'when using `it` parameter', :ruby34, unsupported_on: :parser do
+    it 'does not register an offense when used as implicit method return value' do
+      expect_no_offenses(<<~RUBY)
+        def foo
+          [1, 2, 3].reverse.each { puts it }
+        end
+      RUBY
+    end
+
+    it 'registers an offense when return value is not used' do
+      expect_offense(<<~RUBY)
+        [1, 2, 3].reverse.each { puts it }
+                  ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        [1, 2, 3].reverse_each { puts it }
+      RUBY
+    end
+  end
+
+  it 'does not register an offense when each is called on reverse in an `if` branch returned from a method' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        if cond
+          [1, 2, 3].reverse.each { |e| puts e }
+        else
+          bar
+        end
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when each is called on reverse in a `case` branch returned from a method' do
+    expect_no_offenses(<<~RUBY)
+      def foo
+        case x
+        when 1
+          [1, 2, 3].reverse.each { |e| puts e }
+        end
+      end
+    RUBY
+  end
+
+  it 'does not register an offense when each is called on reverse as the last expression of a block' do
+    expect_no_offenses(<<~RUBY)
+      items.map do |item|
+        item.reverse.each { |e| puts e }
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse as a non-last expression of a method' do
+    expect_offense(<<~RUBY)
+      def foo
+        [1, 2, 3].reverse.each { |e| puts e }
+                  ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        bar
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def foo
+        [1, 2, 3].reverse_each { |e| puts e }
+        bar
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each with safe navigation is called on reverse as a non-last expression of a method' do
+    expect_offense(<<~RUBY)
+      def foo
+        array&.reverse&.each { |e| puts e }
+               ^^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        bar
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def foo
+        array&.reverse_each { |e| puts e }
+        bar
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each with numbered parameter is called on reverse and value is not used' do
+    expect_offense(<<~RUBY)
+      [1, 2, 3].reverse.each { puts _1 }
+                ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      [1, 2, 3].reverse_each { puts _1 }
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse in an `if` branch whose value is not used' do
+    expect_offense(<<~RUBY)
+      def foo
+        if cond
+          [1, 2, 3].reverse.each { |e| puts e }
+                    ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        end
+        bar
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def foo
+        if cond
+          [1, 2, 3].reverse_each { |e| puts e }
+        end
+        bar
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse in a `case` branch whose value is not used' do
+    expect_offense(<<~RUBY)
+      def foo
+        case x
+        when 1
+          [1, 2, 3].reverse.each { |e| puts e }
+                    ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        end
+        bar
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def foo
+        case x
+        when 1
+          [1, 2, 3].reverse_each { |e| puts e }
+        end
+        bar
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse as a non-last expression of a block' do
+    expect_offense(<<~RUBY)
+      items.map do |item|
+        item.reverse.each { |e| puts e }
+             ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        bar
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      items.map do |item|
+        item.reverse_each { |e| puts e }
+        bar
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse inside a `while` loop body' do
+    expect_offense(<<~RUBY)
+      def foo
+        while cond
+          [1, 2, 3].reverse.each { |e| puts e }
+                    ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        end
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      def foo
+        while cond
+          [1, 2, 3].reverse_each { |e| puts e }
+        end
+      end
+    RUBY
+  end
+
+  it 'registers an offense when each is called on reverse as a non-last expression of an assigned `begin` block' do
+    expect_offense(<<~RUBY)
+      ret = begin
+        [1, 2, 3].reverse.each { |e| puts e }
+                  ^^^^^^^^^^^^ Use `reverse_each` instead of `reverse.each`.
+        42
+      end
+    RUBY
+
+    expect_correction(<<~RUBY)
+      ret = begin
+        [1, 2, 3].reverse_each { |e| puts e }
+        42
+      end
+    RUBY
+  end
 end

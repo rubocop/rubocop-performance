@@ -31,9 +31,9 @@ module RuboCop
         MATCHER
 
         def on_send(node)
-          return if use_return_value?(node)
-
           reverse_each?(node) do
+            return if use_return_value?(node)
+
             range = offense_range(node)
 
             add_offense(range) do |corrector|
@@ -46,9 +46,7 @@ module RuboCop
         private
 
         def use_return_value?(node)
-          !!node.ancestors.detect do |ancestor|
-            ancestor.assignment? || ancestor.send_type? || ancestor.return_type?
-          end
+          (node.block_node || node).value_used?
         end
 
         def offense_range(node)
