@@ -257,9 +257,10 @@ Performance/RedundantMerge:
   MaxKeyValuePairs: 2
 
 Performance/RedundantSortBlock:
-  Description: 'Use `sort` instead of `sort { |a, b| a <=> b }`.'
+  Description: 'Avoid redundant comparator blocks when sorting or finding extrema.'
   Enabled: 'pending'
   VersionAdded: '1.7'
+  VersionChanged: '<<next>>'
 
 Performance/RedundantSplitRegexpArgument:
   Description: 'Identifies places where `split` argument can be replaced from a deterministic regexp to a string.'

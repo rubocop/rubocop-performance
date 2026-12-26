@@ -2,21 +2,23 @@
 
 module RuboCop
   module Cop
-    # Common functionality for cops checking `Enumerable#sort` blocks.
+    # Common functionality for cops checking comparator blocks.
     module SortBlock
       extend NodePattern::Macros
       include RangeHelp
 
+      def_node_matcher :sort_call?, '(call _ :sort)'
+
       def_node_matcher :sort_with_block?, <<~PATTERN
         (block
-          $(call _ :sort)
+          $#sort_call?
           (args (arg $_a) (arg $_b))
           $send)
       PATTERN
 
       def_node_matcher :sort_with_numblock?, <<~PATTERN
         (numblock
-          $(call _ :sort)
+          $#sort_call?
           $_arg_count
           $send)
       PATTERN
