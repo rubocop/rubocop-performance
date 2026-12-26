@@ -5,6 +5,14 @@ RSpec.describe RuboCop::Cop::Performance::CollectionLiteralInLoop, :config do
     { 'MinSize' => 1 }
   end
 
+  it 'ignores Enumerable extensions such as exclude? from Active Support' do
+    expect_no_offenses(<<~RUBY)
+      records.all? do |record|
+        %i[restrict_with_error restrict_with_exception].exclude?(record.dependent)
+      end
+    RUBY
+  end
+
   context 'when inside `while` loop' do
     it 'registers an offense when using Array literal' do
       expect_offense(<<~RUBY)
