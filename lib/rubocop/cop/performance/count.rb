@@ -52,6 +52,10 @@ module RuboCop
         MSG = 'Use `count` instead of `%<selector>s...%<counter>s`.'
         RESTRICT_ON_SEND = %i[count length size].freeze
 
+        def self.autocorrect_incompatible_with
+          [Layout::SingleLineBlockChain]
+        end
+
         def_node_matcher :count_candidate?, <<~PATTERN
           {
             (call (block $(call _ ${:select :filter :find_all :reject}) ...) ${:count :length :size})
