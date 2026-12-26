@@ -25,6 +25,8 @@ module RuboCop
 
         MSG = 'Use `%<negation>sString#include?` instead of a regex match with literal-only pattern.'
         RESTRICT_ON_SEND = %i[match =~ !~ match? ===].freeze
+        # See `Performance::RegexpMatch::TYPES_IMPLEMENTING_MATCH`.
+        NIL_SAFE_STRING_RECEIVER_TYPES = %i[const regexp str sym].freeze
 
         def_node_matcher :redundant_regex?, <<~PATTERN
           {(call $!nil? {:match :=~ :!~ :match?} (regexp (str $#literal?) (regopt)))
@@ -33,7 +35,6 @@ module RuboCop
            (send (regexp (str $#literal?) (regopt)) :=~ $_)}
         PATTERN
 
-        # rubocop:disable-next Metrics/AbcSize
         def on_send(node)
           return unless (receiver, regex_str = redundant_regex?(node))
 
@@ -43,7 +44,7 @@ module RuboCop
           add_offense(node, message: message) do |corrector|
             receiver, regex_str = regex_str, receiver if receiver.is_a?(String)
             regex_str = interpret_string_escapes(regex_str)
-            dot = node.loc.dot ? node.loc.dot.source : '.'
+            dot = dot_for(node, receiver)
 
             new_source = "#{'!' if negation}#{receiver.source}#{dot}include?(#{to_string_literal(regex_str)})"
 
@@ -57,6 +58,26 @@ module RuboCop
 
         def literal?(regex_str)
           regex_str.match?(/\A#{Util::LITERAL_REGEX}+\z/o)
+        end
+
+        def dot_for(node, string_receiver)
+          return '&.' if node.csend_type?
+          return '&.' if safe_navigation_for_include?(node, string_receiver)
+
+          '.'
+        end
+
+        def safe_navigation_for_include?(node, string_receiver)
+          return false if NIL_SAFE_STRING_RECEIVER_TYPES.include?(string_receiver.type)
+
+          case node.method_name
+          when :=~, :!~
+            true
+          when :match, :match?, :===
+            node.receiver.regexp_type?
+          else
+            false
+          end
         end
       end
     end

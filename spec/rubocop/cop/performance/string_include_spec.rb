@@ -2,6 +2,8 @@
 
 RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
   shared_examples 'different match methods' do |method|
+    let(:receiver_dot) { method.include?('=~') ? '&.' : '.' }
+
     it "registers an offense and corrects str#{method} /abc/" do
       expect_offense(<<~RUBY, method: method)
         str#{method} /abc/
@@ -9,7 +11,7 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
       RUBY
 
       expect_correction(<<~RUBY)
-        str.include?('abc')
+        str#{receiver_dot}include?('abc')
       RUBY
     end
 
@@ -35,7 +37,7 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
         RUBY
 
         expect_correction(<<~RUBY)
-          str.include?("\\#{str}")
+          str#{receiver_dot}include?("\\#{str}")
         RUBY
       end
 
@@ -60,7 +62,7 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
         RUBY
 
         expect_correction(<<~RUBY)
-          str.include?('#{str}')
+          str#{receiver_dot}include?('#{str}')
         RUBY
       end
 
@@ -104,7 +106,7 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
         RUBY
 
         expect_correction(<<~RUBY)
-          str.include?('#{str}')
+          str#{receiver_dot}include?('#{str}')
         RUBY
       end
 
@@ -127,7 +129,7 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
       RUBY
 
       expect_correction(<<~RUBY)
-        str.include?('\\\\')
+        str#{receiver_dot}include?('\\\\')
       RUBY
     end
 
@@ -188,7 +190,29 @@ RSpec.describe RuboCop::Cop::Performance::StringInclude, :config do
     RUBY
 
     expect_correction(<<~RUBY)
-      !str.include?('abc')
+      !str&.include?('abc')
+    RUBY
+  end
+
+  it 'registers an offense and corrects when variable receiver uses `=~` with a nilable method chain' do
+    expect_offense(<<~RUBY)
+      uri.host =~ /tiktok\\.com/
+      ^^^^^^^^^^^^^^^^^^^^^^^^^ Use `String#include?` instead of a regex match with literal-only pattern.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      uri.host&.include?('tiktok.com')
+    RUBY
+  end
+
+  it 'registers an offense and corrects when regexp match is called with a nilable variable' do
+    expect_offense(<<~RUBY)
+      /Featured/.match(name)
+      ^^^^^^^^^^^^^^^^^^^^^^ Use `String#include?` instead of a regex match with literal-only pattern.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      name&.include?('Featured')
     RUBY
   end
 
