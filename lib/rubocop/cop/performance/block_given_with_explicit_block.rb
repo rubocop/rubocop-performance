@@ -50,10 +50,6 @@ module RuboCop
             corrector.replace(node, block_arg_name)
           end
         end
-
-        def self.autocorrect_incompatible_with
-          [Lint::UnusedMethodArgument, Naming::BlockForwarding]
-        end
       end
     end
   end
