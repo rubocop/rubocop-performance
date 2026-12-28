@@ -41,17 +41,22 @@ module RuboCop
       #   ['H', 'e', 'l', 'l', 'o'].sum # => in `+': String can't be coerced into Integer (TypeError)
       #   ----
       #
+      # A method call on each element is detected only when an initial value is given.
+      # Without one, `Enumerable#reduce` takes the first element as it is and does not call the method on it.
+      #
       # @example OnlySumOrWithInitialValue: false (default)
       #   # bad
       #   [1, 2, 3].inject(:+)                        # Autocorrections for cases without initial value are unsafe
       #   [1, 2, 3].inject(&:+)                       # and will only be performed when using the `-A` option.
       #   [1, 2, 3].reduce { |acc, elem| acc + elem } # They can be prohibited completely using `SafeAutoCorrect: true`.
       #   [1, 2, 3].reduce(10, :+)
+      #   [1, 2, 3].reduce(0) { |acc, elem| acc + elem.abs }
       #   [1, 2, 3].map { |elem| elem ** 2 }.sum
       #   [1, 2, 3].collect(&:count).sum(10)
       #
       #   # good
       #   [1, 2, 3].sum
+      #   [1, 2, 3].sum(&:abs)
       #   [1, 2, 3].sum(10)
       #   [1, 2, 3].sum { |elem| elem ** 2 }
       #   [1, 2, 3].sum(10, &:count)
@@ -69,6 +74,7 @@ module RuboCop
       #
       class Sum < Base
         include RangeHelp
+        include SumBlock
         extend AutoCorrector
         extend TargetRubyVersion
 
@@ -92,18 +98,6 @@ module RuboCop
           :sum $_init ?)
         PATTERN
 
-        def_node_matcher :sum_with_block_candidate?, <<~PATTERN
-          (block
-            $(call _ {:inject :reduce} $_init ?)
-            (args (arg $_acc) (arg $_elem))
-            $send)
-        PATTERN
-
-        def_node_matcher :acc_plus_elem?, <<~PATTERN
-          (send (lvar %1) :+ (lvar %2))
-        PATTERN
-        alias elem_plus_acc? acc_plus_elem?
-
         def on_send(node)
           return if empty_array_literal?(node)
 
@@ -114,13 +108,14 @@ module RuboCop
 
         def on_block(node)
           sum_with_block_candidate?(node) do |send, init, var_acc, var_elem, body|
-            if acc_plus_elem?(body, var_acc, var_elem) || elem_plus_acc?(body, var_elem, var_acc)
-              range = sum_block_range(send, node)
-              message = build_block_message(send, init, var_acc, var_elem, body)
+            block_pass = elem_method_block_pass(body, var_acc, var_elem) unless init.empty?
+            next unless block_pass || acc_plus_elem?(body, var_acc, var_elem) || elem_plus_acc?(body, var_elem, var_acc)
 
-              add_offense(range, message: message) do |corrector|
-                autocorrect(corrector, init, range)
-              end
+            range = sum_block_range(send, node)
+            message = build_block_message(send, init, var_acc, var_elem, body, block_pass)
+
+            add_offense(range, message: message) do |corrector|
+              autocorrect(corrector, init, range, block_pass)
             end
           end
         end
@@ -162,10 +157,10 @@ module RuboCop
           receiver&.literal? && receiver.array_type?
         end
 
-        def autocorrect(corrector, init, range)
+        def autocorrect(corrector, init, range, block_pass = nil)
           return if init.empty? && safe_autocorrect?
 
-          replacement = build_good_method(init)
+          replacement = build_good_method(init, block_pass)
 
           corrector.replace(range, replacement)
         end
@@ -175,7 +170,7 @@ module RuboCop
           map_range = method_call_with_args_range(map)
 
           block_pass = map.last_argument if map.last_argument&.block_pass_type?
-          replacement = build_good_method(init, block_pass)
+          replacement = build_good_method(init, block_pass&.source)
 
           corrector.remove(sum_range)
 
@@ -214,8 +209,8 @@ module RuboCop
           format(MSG, good_method: good_method, bad_method: bad_method)
         end
 
-        def build_block_message(send, init, var_acc, var_elem, body)
-          good_method = build_good_method(init)
+        def build_block_message(send, init, var_acc, var_elem, body, block_pass) # rubocop:disable Metrics/ParameterLists
+          good_method = build_good_method(init, block_pass)
           bad_method = build_block_bad_method(send.method_name, init, var_acc, var_elem, body)
           format(MSG, good_method: good_method, bad_method: bad_method)
         end
@@ -228,7 +223,7 @@ module RuboCop
             init = init.first
             args << init.source unless init.int_type? && init.value.zero?
           end
-          args << block_pass.source if block_pass
+          args << block_pass if block_pass
           good_method += "(#{args.join(', ')})" unless args.empty?
           good_method
         end

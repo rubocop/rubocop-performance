@@ -103,6 +103,45 @@ RSpec.describe RuboCop::Cop::Performance::Sum, :config do
       RUBY
     end
 
+    it "registers an offense and corrects when using `array.#{method}(0) { |sum, elem| sum + elem.to_i }`" do
+      expect_offense(<<~RUBY, method: method)
+        array.#{method}(0) { |sum, elem| sum + elem.to_i }
+              ^{method}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `sum(&:to_i)` instead of `%{method}(0) { |sum, elem| sum + elem.to_i }`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        array.sum(&:to_i)
+      RUBY
+    end
+
+    it "keeps the initial value when using `array.#{method}(10) { |sum, elem| sum + elem.abs }`" do
+      expect_offense(<<~RUBY, method: method)
+        array.#{method}(10) { |sum, elem| sum + elem.abs }
+              ^{method}^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `sum(10, &:abs)` instead of `%{method}(10) { |sum, elem| sum + elem.abs }`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        array.sum(10, &:abs)
+      RUBY
+    end
+
+    it "accepts `array.#{method} { |sum, elem| sum + elem.to_i }` without an initial value" do
+      expect_no_offenses(<<~RUBY)
+        array.#{method} { |sum, elem| sum + elem.to_i }
+      RUBY
+    end
+
+    [
+      'elem.to_i + sum', 'sum + elem.round(2)', 'sum + elem&.to_i', 'sum + -elem', 'sum + sum.size',
+      'sum + other.to_i'
+    ].each do |body|
+      it "does not register an offense when using `array.#{method}(0) { |sum, elem| #{body} }`" do
+        expect_no_offenses(<<~RUBY)
+          array.#{method}(0) { |sum, elem| #{body} }
+        RUBY
+      end
+    end
+
     context 'when `OnlySumOrWithInitialValue: true`' do
       let(:cop_config) { { 'OnlySumOrWithInitialValue' => true } }
 
