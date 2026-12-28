@@ -2369,12 +2369,14 @@ Identifies places where `gsub` can be replaced by `tr` or `delete`.
 'abc'.gsub('a', '')
 'abc'.gsub(/a/, 'd')
 'abc'.gsub!('a', 'd')
+str.gsub(8203.chr('UTF-8'), '')
 
 # good
 'abc'.gsub(/.*/, 'a')
 'abc'.gsub(/a+/, 'd')
 'abc'.tr('b', 'd')
 'a b c'.delete(' ')
+str.delete(8203.chr('UTF-8'))
 ----
 
 [#references-performancestringreplacement]

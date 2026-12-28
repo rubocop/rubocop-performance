@@ -92,6 +92,49 @@ RSpec.describe RuboCop::Cop::Performance::StringReplacement, :config do
   it_behaves_like('accepts', 'gsub')
   it_behaves_like('accepts', 'gsub!')
 
+  describe 'integer character patterns' do
+    it 'preserves the encoding argument when deleting a character' do
+      expect_offense(<<~RUBY)
+        str.gsub(8203.chr('UTF-8'), '')
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `delete` instead of `gsub`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        str.delete(8203.chr('UTF-8'))
+      RUBY
+    end
+
+    it 'preserves the character expression for an in-place replacement' do
+      expect_offense(<<~RUBY)
+        str&.gsub!(65.chr, 'B')
+             ^^^^^^^^^^^^^^^^^^ Use `tr!` instead of `gsub!`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        str&.tr!(65.chr, 'B')
+      RUBY
+    end
+
+    it 'preserves an encoding constant' do
+      expect_offense(<<~RUBY)
+        str.gsub(0x200B.chr(Encoding::UTF_8), '')
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use `delete` instead of `gsub`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        str.delete(0x200B.chr(Encoding::UTF_8))
+      RUBY
+    end
+
+    it 'ignores chr on a receiver of unknown type' do
+      expect_no_offenses("str.gsub(code.chr, '')")
+    end
+
+    it 'ignores longer replacements' do
+      expect_no_offenses("str.gsub(65.chr, 'BC')")
+    end
+  end
+
   describe 'deterministic regex' do
     describe 'regex literal' do
       it 'registers an offense when using space' do
