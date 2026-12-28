@@ -6,5 +6,6 @@ module RuboCop
     # because they're used only when the relevant cop class is loaded.
     autoload :RegexpMetacharacter, "#{__dir__}/mixin/regexp_metacharacter"
     autoload :SortBlock, "#{__dir__}/mixin/sort_block"
+    autoload :SumBlock, "#{__dir__}/mixin/sum_block"
   end
 end
