@@ -3,7 +3,7 @@
 module RuboCop
   module Cop
     module Performance
-      # Identifies places where `sort { |a, b| a <=> b }` can be replaced with `sort`.
+      # Identifies places where `+sort { |a, b| a <=> b }+` can be replaced with `sort`.
       #
       # @example
       #   # bad

@@ -481,7 +481,7 @@ end
 | -
 |===
 
-Identifies places where `sort { |a, b| a.foo <=> b.foo }`
+Identifies places where `+sort { |a, b| a.foo <=> b.foo }+`
 can be replaced by `sort_by(&:foo)`.
 This cop also checks `sort!`, `min`, `max` and `minmax` methods.
 
@@ -1723,7 +1723,7 @@ hash[:b] = 2
 | -
 |===
 
-Identifies places where `sort { |a, b| a <=> b }` can be replaced with `sort`.
+Identifies places where `+sort { |a, b| a <=> b }+` can be replaced with `sort`.
 
 [#examples-performanceredundantsortblock]
 === Examples
@@ -2086,7 +2086,7 @@ Hash(key: :value).size
 | -
 |===
 
-Identifies places where `sort { |a, b| b <=> a }`
+Identifies places where `+sort { |a, b| b <=> a }+`
 can be replaced by a faster `sort.reverse`.
 
 [#examples-performancesortreverse]
