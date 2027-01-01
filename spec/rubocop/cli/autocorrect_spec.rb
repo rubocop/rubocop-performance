@@ -36,6 +36,17 @@ RSpec.describe 'RuboCop::CLI --autocorrect', :isolated_environment do # rubocop:
     RUBY
   end
 
+  it 'corrects `Performance/MapCompact` with `Style/SafeNavigation` when using `filter_map { ... }.compact`' do
+    source = <<~RUBY
+      foo.filter_map { |item| item.bar }.compact if foo
+    RUBY
+    create_file('example.rb', source)
+    expect(cli.run(['--autocorrect-all', '--only', 'Performance/MapCompact,Style/SafeNavigation'])).to eq(0)
+    expect(File.read('example.rb')).to eq(<<~RUBY)
+      foo&.filter_map { |item| item.bar }
+    RUBY
+  end
+
   it 'corrects `Performance/BlockGivenWithExplicitBlock` with `Lint/UnusedMethodArgument`' do
     source = <<~RUBY
       def foo(&block)
