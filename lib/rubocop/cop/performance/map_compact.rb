@@ -6,6 +6,7 @@ module RuboCop
       # In Ruby 2.7, `Enumerable#filter_map` has been added.
       #
       # This cop identifies places where `map { ... }.compact` can be replaced by `filter_map`.
+      # It also identifies redundant `compact` calls after `filter_map`, which never returns `nil` elements.
       #
       # @safety
       #   This cop is unsafe because `map { ... }.compact` might yield
@@ -22,6 +23,7 @@ module RuboCop
       #   # bad
       #   ary.map(&:foo).compact
       #   ary.collect(&:foo).compact
+      #   ary.filter_map(&:foo).compact
       #
       #   # good
       #   ary.filter_map(&:foo)
@@ -34,7 +36,9 @@ module RuboCop
         extend TargetRubyVersion
 
         MSG = 'Use `filter_map` instead.'
+        REDUNDANT_COMPACT_MSG = 'Remove the redundant `compact`.'
         RESTRICT_ON_SEND = %i[compact].freeze
+        ONLY_COMPACT_CALL = /\A\s*(?:&?\.|::)\s*compact(?:\(\s*\))?\z/.freeze
 
         minimum_target_ruby_version 2.7
 
@@ -51,9 +55,26 @@ module RuboCop
           }
         PATTERN
 
-        def on_send(node)
-          return unless (map_node = map_compact(node))
+        def_node_matcher :redundant_compact?, <<~PATTERN
+          (call
+            {
+              (call _ :filter_map (block_pass (sym _)))
+              (any_block (call _ :filter_map) ...)
+            } :compact)
+        PATTERN
 
+        def on_send(node)
+          if (map_node = map_compact(node))
+            register_map_compact_offense(node, map_node)
+          elsif redundant_compact?(node)
+            register_redundant_compact_offense(node)
+          end
+        end
+        alias on_csend on_send
+
+        private
+
+        def register_map_compact_offense(node, map_node)
           compact_loc = node.loc
           range = range_between(map_node.loc.selector.begin_pos, compact_loc.selector.end_pos)
 
@@ -62,9 +83,15 @@ module RuboCop
             remove_compact_method(corrector, map_node, node, chained_method(node))
           end
         end
-        alias on_csend on_send
 
-        private
+        def register_redundant_compact_offense(node)
+          add_offense(node.loc.selector, message: REDUNDANT_COMPACT_MSG) do |corrector|
+            range = range_between(node.receiver.source_range.end_pos, node.source_range.end_pos)
+
+            # Comments and heredoc bodies between `filter_map` and `compact` must not be removed.
+            corrector.remove(range) if range.source.match?(ONLY_COMPACT_CALL)
+          end
+        end
 
         def chained_method(compact_node)
           parent = compact_node.parent

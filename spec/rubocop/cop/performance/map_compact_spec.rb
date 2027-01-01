@@ -337,6 +337,206 @@ RSpec.describe RuboCop::Cop::Performance::MapCompact, :config do
       RUBY
     end
 
+    it 'registers an offense when using `collection.filter_map(&:do_something).compact`' do
+      expect_offense(<<~RUBY)
+        collection.filter_map(&:do_something).compact
+                                              ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map(&:do_something)
+      RUBY
+    end
+
+    it 'registers an offense when using `collection&.filter_map(&:do_something)&.compact`' do
+      expect_offense(<<~RUBY)
+        collection&.filter_map(&:do_something)&.compact
+                                                ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection&.filter_map(&:do_something)
+      RUBY
+    end
+
+    it 'registers an offense when using `collection.filter_map { |item| item.do_something }.compact`' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { |item| item.do_something }.compact
+                                                           ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map { |item| item.do_something }
+      RUBY
+    end
+
+    it 'registers an offense when using `collection&.filter_map { |item| item.do_something }&.compact`' do
+      expect_offense(<<~RUBY)
+        collection&.filter_map { |item| item.do_something }&.compact
+                                                             ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection&.filter_map { |item| item.do_something }
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map { ... }.compact` with a numbered parameter' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { _1.do_something }.compact
+                                                  ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map { _1.do_something }
+      RUBY
+    end
+
+    it 'registers an offense when using multiline `filter_map do ... end.compact`' do
+      expect_offense(<<~RUBY)
+        ret = collection.filter_map do |item|
+          item.do_something
+        end.compact
+            ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        ret = collection.filter_map do |item|
+          item.do_something
+        end
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map { ... }.compact.first` with single-line method calls' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { |item| item.do_something }.compact.first
+                                                           ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map { |item| item.do_something }.first
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map { ... }.compact.first` with multi-line leading dot method calls' do
+      expect_offense(<<~RUBY)
+        collection
+          .filter_map { |item| item.do_something }
+          .compact
+           ^^^^^^^ Remove the redundant `compact`.
+          .first
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection
+          .filter_map { |item| item.do_something }
+          .first
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map { ... }.compact.first` with multi-line trailing dot method calls' do
+      expect_offense(<<~RUBY)
+        collection.
+          filter_map { |item| item.do_something }.
+          compact.
+          ^^^^^^^ Remove the redundant `compact`.
+          first
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.
+          filter_map { |item| item.do_something }.
+          first
+      RUBY
+    end
+
+    it 'registers an offense when using multiline `filter_map do ... end.compact` and there is a line break after it' do
+      expect_offense(<<~RUBY)
+        collection.filter_map do |item|
+          item.do_something
+        end.compact
+            ^^^^^^^ Remove the redundant `compact`.
+          .first
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map do |item|
+          item.do_something
+        end
+          .first
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map { ... }.compact` with `.compact` on its own line and a modifier' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { |item| item.do_something }
+          .compact if condition
+           ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map { |item| item.do_something } if condition
+      RUBY
+    end
+
+    it 'registers an offense when using `filter_map(&:do_something).compact()`' do
+      expect_offense(<<~RUBY)
+        collection.filter_map(&:do_something).compact().first
+                                              ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map(&:do_something).first
+      RUBY
+    end
+
+    it 'registers an offense but does not correct when there is a comment between `filter_map` and `compact`' do
+      expect_offense(<<~RUBY)
+        collection
+          .filter_map(&:do_something) # comment
+          .compact
+           ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_no_corrections
+    end
+
+    it 'registers an offense but does not correct when there is a heredoc body between `filter_map` and `compact`' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { |item| item.do_something(<<~TEXT) }
+          text
+        TEXT
+          .compact
+           ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_no_corrections
+    end
+
+    it 'does not register an offense when using `collection.filter_map.compact` without a block' do
+      expect_no_offenses(<<~RUBY)
+        collection.filter_map.compact
+      RUBY
+    end
+
+    it 'does not register an offense when using `collection.filter_map(&block).compact` because `block` can be `nil`' do
+      expect_no_offenses(<<~RUBY)
+        collection.filter_map(&block).compact
+      RUBY
+    end
+
+    it 'does not register an offense when using `collection.filter_map(&:do_something).compact!`' do
+      expect_no_offenses(<<~RUBY)
+        collection.filter_map(&:do_something).compact!
+      RUBY
+    end
+
+    it 'does not register an offense when using `collection.compact.filter_map(&:do_something)`' do
+      expect_no_offenses(<<~RUBY)
+        collection.compact.filter_map(&:do_something)
+      RUBY
+    end
+
     it 'does not register an offense when using `collection.map(&:do_something).compact!`' do
       expect_no_offenses(<<~RUBY)
         collection.map(&:do_something).compact!
@@ -376,6 +576,19 @@ RSpec.describe RuboCop::Cop::Performance::MapCompact, :config do
     it 'does not register an offense when using `collection.filter_map(&:do_something)`' do
       expect_no_offenses(<<~RUBY)
         collection.filter_map(&:do_something)
+      RUBY
+    end
+  end
+
+  context 'when TargetRubyVersion >= 3.4', :ruby34, unsupported_on: :parser do
+    it 'registers an offense when using `filter_map { ... }.compact` with an `it` parameter' do
+      expect_offense(<<~RUBY)
+        collection.filter_map { it.do_something }.compact
+                                                  ^^^^^^^ Remove the redundant `compact`.
+      RUBY
+
+      expect_correction(<<~RUBY)
+        collection.filter_map { it.do_something }
       RUBY
     end
   end
