@@ -1,0 +1,1 @@
+* [#393](https://github.com/rubocop/rubocop-performance/issues/393): Make `Performance/RedundantMerge` aware of `Hash#update` when the receiver is a local variable known to be a hash. ([@Salman464][])
