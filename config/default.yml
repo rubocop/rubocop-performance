@@ -247,12 +247,12 @@ Performance/RedundantMatch:
   VersionAdded: '0.36'
 
 Performance/RedundantMerge:
-  Description: 'Use Hash#[]=, rather than Hash#merge! with a single key-value pair.'
+  Description: 'Use Hash#[]=, rather than Hash#merge! or Hash#update with a single key-value pair.'
   Reference: 'https://github.com/fastruby/fast-ruby#hashmerge-vs-hash-code'
   Enabled: true
   Safe: false
   VersionAdded: '0.36'
-  VersionChanged: '1.11'
+  VersionChanged: '<<next>>'
   # Max number of key-value pairs to consider an offense
   MaxKeyValuePairs: 2
 

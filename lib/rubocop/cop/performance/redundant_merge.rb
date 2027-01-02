@@ -7,6 +7,12 @@ module RuboCop
       # You can set the maximum number of key-value pairs to consider
       # an offense with `MaxKeyValuePairs`.
       #
+      # `Hash#update`, the alias of `merge!`, is also detected, but only when the
+      # receiver is a local variable that is known to be a hash: one that is only
+      # assigned hash literals or `Hash.new`, or the accumulator of an
+      # `each_with_object` that is given one of those. Other receivers are ignored
+      # because `update` often means something else, e.g. `ActiveRecord#update`.
+      #
       # @safety
       #   This cop is unsafe because RuboCop cannot determine if the
       #   receiver of `merge!` is actually a hash or not.
@@ -16,9 +22,15 @@ module RuboCop
       #   hash.merge!(a: 1)
       #   hash.merge!({'key' => 'value'})
       #
+      #   hash = {}
+      #   hash.update(a: 1)
+      #
       #   # good
       #   hash[:a] = 1
       #   hash['key'] = 'value'
+      #
+      #   # good - `user` is not known to be a hash
+      #   user.update(name: 'foo')
       #
       # @example MaxKeyValuePairs: 2 (default)
       #   # bad
@@ -33,7 +45,7 @@ module RuboCop
 
         AREF_ASGN = '%<receiver>s[%<key>s] = %<value>s'
         MSG = 'Use `%<prefer>s` instead of `%<current>s`.'
-        RESTRICT_ON_SEND = %i[merge!].freeze
+        RESTRICT_ON_SEND = %i[merge! update].freeze
 
         WITH_MODIFIER_CORRECTION = <<~RUBY
           %<keyword>s %<condition>s
@@ -42,11 +54,19 @@ module RuboCop
         RUBY
 
         def_node_matcher :redundant_merge_candidate, <<~PATTERN
-          (send $!nil? :merge! [(hash $...) !kwsplat_type?])
+          (send $!nil? {:merge! :update} [(hash $...) !kwsplat_type?])
         PATTERN
 
         def_node_matcher :modifier_flow_control?, <<~PATTERN
           [{if while until} modifier_form?]
+        PATTERN
+
+        def_node_matcher :hash_value?, <<~PATTERN
+          {
+            hash
+            (send (const {nil? cbase} :Hash) :new ...)
+            (any_block (send (const {nil? cbase} :Hash) :new ...) ...)
+          }
         PATTERN
 
         def on_send(node)
@@ -86,9 +106,31 @@ module RuboCop
 
         def non_redundant_merge?(node, receiver, pairs)
           pairs.empty? ||
+            (node.method?(:update) && !known_hash_variable?(node, receiver)) ||
             non_redundant_pairs?(receiver, pairs) ||
             kwsplat_used?(pairs) ||
             non_redundant_value_used?(receiver, node)
+        end
+
+        def known_hash_variable?(node, receiver)
+          return false unless receiver.lvar_type?
+
+          scope = node.each_ancestor(:any_def, :class, :module, :sclass).first || processed_source.ast
+          bindings = scope.each_descendant(:lvasgn, :match_var, :argument).select do |binding|
+            binding.children.first == receiver.children.first
+          end
+
+          bindings.any? && bindings.all? { |binding| hash_binding?(binding) }
+        end
+
+        def hash_binding?(binding)
+          return hash_value?(binding.children[1]) if binding.lvasgn_type?
+
+          args = binding.parent
+          block = args.parent
+
+          binding.arg_type? && block.any_block_type? && block.method?(:each_with_object) &&
+            args.children[1].equal?(binding) && hash_value?(block.send_node.first_argument)
         end
 
         def non_redundant_pairs?(receiver, pairs)

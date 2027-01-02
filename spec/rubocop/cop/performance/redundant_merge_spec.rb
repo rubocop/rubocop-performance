@@ -245,6 +245,103 @@ RSpec.describe RuboCop::Cop::Performance::RedundantMerge, :config do
     RUBY
   end
 
+  context 'when using `update`' do
+    ['{}', '{ b: 2 }', 'Hash.new', '::Hash.new(0)', 'Hash.new { |h, k| h[k] = [] }'].each do |value|
+      it "autocorrects when the local variable is assigned `#{value}`" do
+        expect_offense(<<~RUBY)
+          hash = #{value}
+          hash.update(a: 1)
+          ^^^^^^^^^^^^^^^^^ Use `hash[:a] = 1` instead of `hash.update(a: 1)`.
+        RUBY
+
+        expect_correction(<<~RUBY)
+          hash = #{value}
+          hash[:a] = 1
+        RUBY
+      end
+    end
+
+    it 'autocorrects when the receiver is the accumulator of `each_with_object({})`' do
+      expect_offense(<<~RUBY)
+        foo.each_with_object({}) do |f, hash|
+          hash.update(f => 1)
+          ^^^^^^^^^^^^^^^^^^^ Use `hash[f] = 1` instead of `hash.update(f => 1)`.
+        end
+      RUBY
+
+      expect_correction(<<~RUBY)
+        foo.each_with_object({}) do |f, hash|
+          hash[f] = 1
+        end
+      RUBY
+    end
+
+    it 'does not register an offense when the receiver is a method call' do
+      expect_no_offenses(<<~RUBY)
+        user.update(name: 'foo')
+        current_user.profile.update(name: 'foo')
+        @user.update(name: 'foo')
+      RUBY
+    end
+
+    it 'does not register an offense when the local variable is not assigned a hash' do
+      expect_no_offenses(<<~RUBY)
+        user = User.find(1)
+        user.update(name: 'foo')
+      RUBY
+    end
+
+    it 'does not register an offense when the local variable is reassigned to something else' do
+      expect_no_offenses(<<~RUBY)
+        record = {}
+        record = User.find(1)
+        record.update(name: 'foo')
+      RUBY
+    end
+
+    it 'does not register an offense when the local variable is multiple-assigned' do
+      expect_no_offenses(<<~RUBY)
+        record = {}
+        record, other = find_records
+        record.update(name: 'foo')
+      RUBY
+    end
+
+    it 'does not register an offense when a block parameter has the same name as a hash' do
+      expect_no_offenses(<<~RUBY)
+        user = {}
+        users.each do |user|
+          user.update(name: 'foo')
+        end
+      RUBY
+    end
+
+    it 'does not register an offense when the receiver is a method parameter' do
+      expect_no_offenses(<<~RUBY)
+        user = {}
+
+        def rename(user)
+          user.update(name: 'foo')
+        end
+      RUBY
+    end
+
+    it 'does not register an offense when `each_with_object` is not given a hash' do
+      expect_no_offenses(<<~RUBY)
+        names.each_with_object(User.new) do |name, user|
+          user.update(name: name)
+        end
+      RUBY
+    end
+
+    it 'does not register an offense when the return value is used' do
+      expect_no_offenses(<<~RUBY)
+        hash = {}
+        foo(hash.update(a: 1))
+      RUBY
+    end
+  end
+
   context 'with MaxKeyValuePairs of 1' do
     let(:cop_config) do
       { 'MaxKeyValuePairs' => 1 }
